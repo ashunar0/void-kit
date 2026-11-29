@@ -66,6 +66,10 @@ const targetOf = (specifier, file, root) => {
   if (specifier.startsWith(".")) {
     return { rel: withFile(path.resolve(path.dirname(file), specifier), root) };
   }
+  // package.json の imports（"#src/*": "./src/*"）
+  if (specifier.startsWith("#src/")) {
+    return { rel: withFile(path.join(root, "src", specifier.slice("#src/".length)), root) };
+  }
   return { pkg: specifier };
 };
 
@@ -276,19 +280,19 @@ const violationOf = (from, fromRel, target, typeOnly, names, root) => {
 
   // 他のドメイン、または入口・db・その他から。読めるのは index.ts（queries・usecases）と rules.ts だけ
   if (to.kind !== "index" && to.kind !== "rules") {
-    return `Another domain is read only through its index.ts (queries, usecases) or its rules.ts: import src/domains/${to.domain}/index or src/domains/${to.domain}/rules`;
+    return `Another domain is read only through its index.ts (queries, usecases) or its rules.ts: import #src/domains/${to.domain}/index.ts or #src/domains/${to.domain}/rules.ts`;
   }
 
   if (to.kind === "index" && !typeOnly) {
     if (from.kind === "component") {
-      return `A page component runs in the browser too: import src/domains/${to.domain}/rules and types only, and get the data from the page's loader`;
+      return `A page component runs in the browser too: import #src/domains/${to.domain}/rules.ts and types only, and get the data from the page's loader`;
     }
     // index.ts は queries を公開する。queries より下にいるものが読むと、上の層を引き込んで循環する
     if (from.kind === "rules" || from.kind === "table") {
-      return `${from.kind === "rules" ? "rules.ts" : "db/schema"} reads another domain's rules only: import src/domains/${to.domain}/rules`;
+      return `${from.kind === "rules" ? "rules.ts" : "db/schema"} reads another domain's rules only: import #src/domains/${to.domain}/rules.ts`;
     }
     if (from.kind === "queries" || from.kind === "mutations") {
-      return `${from.kind}.ts reads another domain's rules only (src/domains/${to.domain}/rules). Combine reads and writes of several domains in a usecase`;
+      return `${from.kind}.ts reads another domain's rules only (#src/domains/${to.domain}/rules.ts). Combine reads and writes of several domains in a usecase`;
     }
   }
 

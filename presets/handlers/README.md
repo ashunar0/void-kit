@@ -10,6 +10,21 @@ cp presets/handlers/lib/* <your-app>/src/lib/void-kit/
 cp -r presets/handlers/docs presets/handlers/lint <your-app>/
 ```
 
+Files in `src/` are imported by `#src/` (`#src/lib/void-kit/handler.ts`), a subpath import of `package.json`. A `paths` entry in `tsconfig.json` would replace every path of `.void/tsconfig.json` (`@schema`, `@auth-schema`, `void/db`), so the alias is not put there. The build finds a file only by its exact name: write the extension (`.ts`, `.tsx`, and `/index.tsx` for a directory).
+
+`package.json`:
+
+```json
+"imports": { "#src/*": "./src/*" }
+```
+
+`tsconfig.json`, in `compilerOptions`:
+
+```json
+"allowImportingTsExtensions": true,
+"noEmit": true
+```
+
 `failure.ts` and `handler.ts` import `hono`: the app needs `hono` in its dependencies.
 
 Tests may live in `tests/`: add it to `include` in `tsconfig.json`, or the lint that reads types sees them as errors.

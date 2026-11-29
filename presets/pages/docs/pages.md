@@ -28,7 +28,7 @@ src/components/
 
 ```tsx
 // pages/circles/[circleId]/members/index.tsx
-import { Members } from "../../../../src/components/screens/members";
+import { Members } from "#src/components/screens/members/index.tsx";
 import type { Props } from "./index.server";
 
 export default function Page(props: Props) {
@@ -38,7 +38,7 @@ export default function Page(props: Props) {
 
 The screen takes the same `Props` (`import type { Props } from ".../pages/.../index.server"`): the loader's `response` decides it, so it is written once. A page with no loader renders its screen with no props. `_error.tsx` and `_not-found.tsx` bind too: each renders a screen with Void's `ErrorPageProps`. A `layout.tsx` that only wraps `children` (and imports the CSS) stays as it is; once it shows something (a menu), that goes in a screen.
 
-**A screen is named after its page**, the last segment of its URL that is not a parameter: `members`, `transactions`, and `transaction` for `transactions/[transactionId]`; `errorPage` and `notFound` for `_error` and `_not-found`. Import a screen or a part by its directory (`.../screens/members`), not its `index` file.
+**A screen is named after its page**, the last segment of its URL that is not a parameter: `members`, `transactions`, and `transaction` for `transactions/[transactionId]`; `errorPage` and `notFound` for `_error` and `_not-found`. Import a screen or a part by `#src/` and its file, extension included (`#src/components/screens/members/index.tsx`); the files of one screen or part import each other by relative paths (`./memberRow`).
 
 ## src/components/
 

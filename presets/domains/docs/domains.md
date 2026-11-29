@@ -17,7 +17,7 @@ db/schema/<noun>.ts   # this domain's tables
 
 A domain has only the kinds it has something to put in: no empty files (a domain of values alone has only `rules.ts`). The list is fixed: no other kind of file is added to a domain. Each kind has the same role and rules in every domain.
 
-Import with relative paths, and import a domain's `index.ts` and `rules.ts` by name (`../../src/domains/invoice/index`), not by its directory.
+Inside a domain, its files import each other by relative paths (`../queries`). Anything else in `src/` is imported by `#src/` and the file's full name, extension included (`#src/domains/invoice/index.ts`, `#src/lib/void-kit/handler.ts`): `package.json` maps `#src/*` to `./src/*` (the handlers preset's README), and the build finds a file only by its exact name.
 
 ## Inside a domain: where a function goes
 

@@ -59,9 +59,16 @@ const isTypeOnly = (node) => {
   );
 };
 
-/** 相対の import の行き先（root からの相対）。パッケージなら null */
-const targetRelOf = (specifier, file, root) =>
-  specifier.startsWith(".") ? relativeOf(path.resolve(path.dirname(file), specifier), root) : null;
+/** アプリの中への import の行き先（root からの相対）。相対パスと package.json の imports（#src/）。パッケージなら null */
+const targetRelOf = (specifier, file, root) => {
+  if (specifier.startsWith(".")) {
+    return relativeOf(path.resolve(path.dirname(file), specifier), root);
+  }
+  if (specifier.startsWith("#src/")) {
+    return `src/${specifier.slice("#src/".length)}`;
+  }
+  return null;
+};
 
 /** src/components/ の中での層と、画面・部品の名前 */
 const tierOf = (rel) => {
@@ -91,7 +98,7 @@ const bindingOnly = {
       }
       context.report({
         node: node.source,
-        message: `${rel} only binds its URL to a screen: import the screen from src/components/screens/ and the type of the loader's props, and put ${spec} in the screen. ${MORE}`,
+        message: `${rel} only binds its URL to a screen: import the screen from #src/components/screens/<screen>/index.tsx and the type of the loader's props, and put ${spec} in the screen. ${MORE}`,
       });
     };
     return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check };
