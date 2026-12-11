@@ -42,7 +42,7 @@ const throughCreateHandler = {
       if (!isCreateHandler(node)) {
         context.report({
           node: node ?? context.sourceCode.ast,
-          message: `${name} in ${rel} is built with createHandler from src/lib/void-kit/handler, so that who may call it (auth) is always declared. ${MORE}`,
+          message: `${name} in ${rel} is built with createHandler from #src/lib/void-kit/handler.ts, so that who may call it (auth) is always declared. ${MORE}`,
         });
         return;
       }
@@ -187,7 +187,7 @@ const throughSetShared = {
         ) {
           context.report({
             node,
-            message: `Put shared data with setShared(c, schema, value) from src/lib/void-kit/handler: it goes into every page's HTML, so it passes a schema first, as a loader's response does. ${MORE}`,
+            message: `Put shared data with setShared(c, schema, value) from #src/lib/void-kit/handler.ts: it goes into every page's HTML, so it passes a schema first, as a loader's response does. ${MORE}`,
           });
         }
       },
