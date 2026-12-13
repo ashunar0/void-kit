@@ -75,6 +75,23 @@ Void の上に載せるので、これを足す。
 - **loader・action・route はテストしない**。誰が呼べるか・入力・送るものは `createHandler` と型と lint が守る。handler は usecase と queries を呼ぶだけにして、そちらをテストする（前の版から同じ考え）。loader が仕様の決まり（「貸出可」＝除籍されていない かつ 貸出中でない、会員ごとの冊数と延滞の印）で結果を組み合わせると、そこがテストされずに残った（テストの試験で AI が指摘）。その決まりは `rules.ts` の関数にして、loader は呼ぶだけにする。I/O が無いのでそのままテストでき、同じ印を出すページが複数あっても食い違わない
 - **`routes/`・`pages/` にテストを置かない**（lint）。Void はそこにあるファイルを全部 route かページにする。Void の docs も同じことを言っている。前の版の `route-file-is-index`（1 つの URL に `index.ts` 1 つ）は、置き場所の揺れを止めるものでもあったが、ページは Void の置き方（`pages/books/[id].tsx`）に従うので、テストの事故だけを止める形にした
 
+### マイグレーション
+
+- **D1 では `PRAGMA foreign_keys=OFF` は効かない。drizzle の作り直しは `defer_foreign_keys` と違反の確かめに書き換える**。D1 は外部キーを常に ON にしていて、OFF を流しても値は 1 のまま。Void は `vp dev`（better-sqlite3 で、既定で外部キー ON）でも deploy（`wrangler d1 migrations apply`）でも 1 ファイルを 1 トランザクションで流し、SQLite はトランザクションの中の `PRAGMA foreign_keys` を無視する。drizzle-kit（0.31.11）は D1 向けでも SQLite 用の OFF を出すので、子の行がある親テーブルを作り直すと `FOREIGN KEY constraint failed` で止まる（収支管理の試験。drizzle 側は issue #4089・#3065 が open）
+- **`defer_foreign_keys=on` だけでは通らない**。`DROP TABLE` が数えた違反は、同じ名前で作り直して `RENAME` しても消えず、コミットで落ちる。最後に `defer_foreign_keys=off` を置けば通るが、off は残った違反を確かめずに捨てるので、本当に孤立した行も素通りする。そこで off の前に、`pragma_foreign_key_check` に行があれば CHECK 制約で落とす文を挟む。生成された SQL の最初と最後の PRAGMA を、こう差し替える
+
+  ```sql
+  PRAGMA defer_foreign_keys=on;--> statement-breakpoint
+  -- drizzle の作り直しの文はそのまま
+  CREATE TABLE `__fk_guard` (`ok` integer CHECK (`ok` = 1));--> statement-breakpoint
+  INSERT INTO `__fk_guard` SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check);--> statement-breakpoint
+  DROP TABLE `__fk_guard`;--> statement-breakpoint
+  PRAGMA defer_foreign_keys=off;
+  ```
+
+  Miniflare の D1（batch）と Void 1.12.1 のローカルの流し方の両方で、正しいデータなら通り、孤立した行があれば止まるのを確かめた。D1 に 1 文ずつ投げると、defer はどの形でも効かない
+- **`ON DELETE CASCADE` の子は defer しても消える**。`DROP TABLE` の暗黙の削除は defer では止まらない。作り直す親を CASCADE の子が指しているなら、先に子を写して消し、作り直してから戻す（収支管理の `collections` の作り直しがこの形）
+
 ## 前の版から捨てたもの
 
 最初の void-kit（2026-11-23 まで）は、routes 用の `createEndpoint` と、失敗の型をクライアントに運ぶ仕組みを持っていた。pages の loader / action で書くと Void の仕組みと二重になるので、0 から考え直した。
@@ -93,3 +110,4 @@ Void の上に載せるので、これを足す。
   - Void の auth が無効なとき、直し方を書いて止める（黙って全部 401 にしない）
   - lint `no-module-scope-state`（Workers はリクエストをまたいでモジュールの変数を共有する）
 - **`UserId` の印と lint `no-id-cast`**。id の取り違えの実例が出たら
+- **マイグレーションの `PRAGMA foreign_keys` を止める lint か、domains の docs への書き足し**。書き換えを忘れると deploy で止まる。忘れた実例が出たら
