@@ -1,0 +1,9 @@
+{
+  "name": "d1-pragma-repro",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "better-sqlite3": "13.2.0",
+    "wrangler": "4.173.1"
+  }
+}
