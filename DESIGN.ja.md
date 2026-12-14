@@ -75,6 +75,25 @@ Void の上に載せるので、これを足す。
 - **loader・action・route はテストしない**。誰が呼べるか・入力・送るものは `createHandler` と型と lint が守る。handler は usecase と queries を呼ぶだけにして、そちらをテストする（前の版から同じ考え）。loader が仕様の決まり（「貸出可」＝除籍されていない かつ 貸出中でない、会員ごとの冊数と延滞の印）で結果を組み合わせると、そこがテストされずに残った（テストの試験で AI が指摘）。その決まりは `rules.ts` の関数にして、loader は呼ぶだけにする。I/O が無いのでそのままテストでき、同じ印を出すページが複数あっても食い違わない
 - **`routes/`・`pages/` にテストを置かない**（lint）。Void はそこにあるファイルを全部 route かページにする。Void の docs も同じことを言っている。前の版の `route-file-is-index`（1 つの URL に `index.ts` 1 つ）は、置き場所の揺れを止めるものでもあったが、ページは Void の置き方（`pages/books/[id].tsx`）に従うので、テストの事故だけを止める形にした
 
+### マイグレーション
+
+- **指されているテーブルを drizzle が作り直すときは、指している子と、その子を指す孫（その先も）を全部退避して消し、作り直してから戻す**。D1 は外部キーを常に ON にしていて `PRAGMA foreign_keys=OFF` は効かない。Void のローカル（`vp dev`）も 1 ファイルを 1 トランザクションで流すので同じ。`defer_foreign_keys` も親の作り直しでは通らず、最後に `defer_foreign_keys=off` を置けば通るが、off は違反を確かめずに捨てるうえ `ON DELETE CASCADE` の子は消えるので使わない。原因と結果の表は `research/d1-pragma/README.md`
+- **孫を退避し忘れると、マイグレーションは通って孫の行が消える**。`teams ← users ← posts`（posts は users に `ON DELETE CASCADE`）で teams を作り直すとき、users だけ退避すると、users を消した時点で posts が消える。`foreign_key_check` は空のままなので、違反の確かめだけでは気づけない
+- **退避の書き漏らしは、件数と `foreign_key_check` の確かめで止める**。最初に件数を控え、最後に違っていれば CHECK 制約で落とすので、ファイルごと戻る
+
+  ```sql
+  CREATE TABLE `__guard` (`ok` integer CHECK (`ok` = 1));--> statement-breakpoint
+  CREATE TABLE `__rows` AS SELECT (SELECT count(*) FROM `users`) AS `users`, (SELECT count(*) FROM `posts`) AS `posts`;--> statement-breakpoint
+  -- 退避して消し、作り直し、戻す
+  INSERT INTO `__guard` SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check)
+    OR (SELECT count(*) FROM `users`) <> (SELECT `users` FROM `__rows`)
+    OR (SELECT count(*) FROM `posts`) <> (SELECT `posts` FROM `__rows`);--> statement-breakpoint
+  DROP TABLE `__rows`;--> statement-breakpoint
+  DROP TABLE `__guard`;
+  ```
+
+  Miniflare の D1（batch）と Void 1.12.1 のローカルの流し方の両方で、users だけ退避すると止まって posts が 1 行のまま残り、users と posts を退避すると通るのを確かめた
+
 ## 前の版から捨てたもの
 
 最初の void-kit（2026-11-23 まで）は、routes 用の `createEndpoint` と、失敗の型をクライアントに運ぶ仕組みを持っていた。pages の loader / action で書くと Void の仕組みと二重になるので、0 から考え直した。
@@ -93,3 +112,4 @@ Void の上に載せるので、これを足す。
   - Void の auth が無効なとき、直し方を書いて止める（黙って全部 401 にしない）
   - lint `no-module-scope-state`（Workers はリクエストをまたいでモジュールの変数を共有する）
 - **`UserId` の印と lint `no-id-cast`**。id の取り違えの実例が出たら
+- **マイグレーションの `PRAGMA foreign_keys` を止める lint か、domains の docs への書き足し**。書き換えを忘れると deploy で止まる。忘れた実例が出たら
