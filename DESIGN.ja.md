@@ -77,20 +77,22 @@ Void の上に載せるので、これを足す。
 
 ### マイグレーション
 
-- **D1 では `PRAGMA foreign_keys=OFF` は効かない。drizzle の作り直しは `defer_foreign_keys` と違反の確かめに書き換える**。D1 は外部キーを常に ON にしていて、OFF を流しても値は 1 のまま。Void は `vp dev`（better-sqlite3 で、既定で外部キー ON）でも deploy（`wrangler d1 migrations apply`）でも 1 ファイルを 1 トランザクションで流し、SQLite はトランザクションの中の `PRAGMA foreign_keys` を無視する。drizzle-kit（0.31.11）は D1 向けでも SQLite 用の OFF を出すので、子の行がある親テーブルを作り直すと `FOREIGN KEY constraint failed` で止まる（収支管理の試験。drizzle 側は issue #4089・#3065 が open）
-- **`defer_foreign_keys=on` だけでは通らない**。`DROP TABLE` が数えた違反は、同じ名前で作り直して `RENAME` しても消えず、コミットで落ちる。最後に `defer_foreign_keys=off` を置けば通るが、off は残った違反を確かめずに捨てるので、本当に孤立した行も素通りする。そこで off の前に、`pragma_foreign_key_check` に行があれば CHECK 制約で落とす文を挟む。生成された SQL の最初と最後の PRAGMA を、こう差し替える
+- **指されているテーブルを drizzle が作り直すときは、指している子と、その子を指す孫（その先も）を全部退避して消し、作り直してから戻す**。D1 は外部キーを常に ON にしていて `PRAGMA foreign_keys=OFF` は効かない。Void のローカル（`vp dev`）も 1 ファイルを 1 トランザクションで流すので同じ。`defer_foreign_keys` も親の作り直しでは通らず、最後に `defer_foreign_keys=off` を置けば通るが、off は違反を確かめずに捨てるうえ `ON DELETE CASCADE` の子は消えるので使わない。原因と結果の表は `research/d1-pragma/README.md`
+- **孫を退避し忘れると、マイグレーションは通って孫の行が消える**。`teams ← users ← posts`（posts は users に `ON DELETE CASCADE`）で teams を作り直すとき、users だけ退避すると、users を消した時点で posts が消える。`foreign_key_check` は空のままなので、違反の確かめだけでは気づけない
+- **退避の書き漏らしは、件数と `foreign_key_check` の確かめで止める**。最初に件数を控え、最後に違っていれば CHECK 制約で落とすので、ファイルごと戻る
 
   ```sql
-  PRAGMA defer_foreign_keys=on;--> statement-breakpoint
-  -- drizzle の作り直しの文はそのまま
-  CREATE TABLE `__fk_guard` (`ok` integer CHECK (`ok` = 1));--> statement-breakpoint
-  INSERT INTO `__fk_guard` SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check);--> statement-breakpoint
-  DROP TABLE `__fk_guard`;--> statement-breakpoint
-  PRAGMA defer_foreign_keys=off;
+  CREATE TABLE `__guard` (`ok` integer CHECK (`ok` = 1));--> statement-breakpoint
+  CREATE TABLE `__rows` AS SELECT (SELECT count(*) FROM `users`) AS `users`, (SELECT count(*) FROM `posts`) AS `posts`;--> statement-breakpoint
+  -- 退避して消し、作り直し、戻す
+  INSERT INTO `__guard` SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check)
+    OR (SELECT count(*) FROM `users`) <> (SELECT `users` FROM `__rows`)
+    OR (SELECT count(*) FROM `posts`) <> (SELECT `posts` FROM `__rows`);--> statement-breakpoint
+  DROP TABLE `__rows`;--> statement-breakpoint
+  DROP TABLE `__guard`;
   ```
 
-  Miniflare の D1（batch）と Void 1.12.1 のローカルの流し方の両方で、正しいデータなら通り、孤立した行があれば止まるのを確かめた。D1 に 1 文ずつ投げると、defer はどの形でも効かない
-- **`ON DELETE CASCADE` の子は defer しても消える**。`DROP TABLE` の暗黙の削除は defer では止まらない。作り直す親を CASCADE の子が指しているなら、先に子を写して消し、作り直してから戻す（収支管理の `collections` の作り直しがこの形）
+  Miniflare の D1（batch）と Void 1.12.1 のローカルの流し方の両方で、users だけ退避すると止まって posts が 1 行のまま残り、users と posts を退避すると通るのを確かめた
 
 ## 前の版から捨てたもの
 
